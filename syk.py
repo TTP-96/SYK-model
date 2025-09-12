@@ -128,6 +128,18 @@ def project_block(H, P, parity=+1, atol=1e-8):
 
 # Unfolding & statistics
 
+def local_unfold(e_sorted, w=2):
+    e = np.asarray(e_sorted, float)
+    if len(e) < 2*w+3:  # too few levels
+        return np.array([])
+    s = np.diff(e)
+    # local mean spacing using neighborhood of width w on each side
+    denom = e[2*w+1:] - e[:-2*w-1]      
+    s_loc_mean = denom / (2*w+1)
+    s_unf = s[w:-w] / s_loc_mean
+    return s_unf / s_unf.mean()
+
+
 def unfold_eigs(eigs_sorted, clip=1, poly_deg=None):
     """
     Unfold the sorted eigenvalues `eigs_sorted` by fitting a polynomial
@@ -149,7 +161,7 @@ def unfold_eigs(eigs_sorted, clip=1, poly_deg=None):
     staircase = np.arange(1, len(e_bulk)+1) # staircase of energies
     
     if poly_deg is None:
-        poly_deg = min(10, max(3, len(e_bulk)//6)) # heuristic choice of polynomial degree
+        poly_deg = min(3, max(3, len(e_bulk)//6)) # heuristic choice of polynomial degree
         
     p = np.polyfit(e_bulk, staircase, deg=poly_deg) # polynomial fit to staircase
     
@@ -168,55 +180,55 @@ def unfold_eigs(eigs_sorted, clip=1, poly_deg=None):
 
 
     # Plot N_of_E, rho, staircase, and unfolded spacings for debugging
-    # if True:
-    #     import matplotlib.pyplot as plt
-    #     xs = np.linspace(-3, 3, 400)
-    #     plt.figure(figsize=(12, 8))
-    #     plt.subplot(2, 2, 1)
-    #     plt.plot(e, np.arange(1, len(e)+1), 'b.', label="staircase")
-    #     plt.plot(xs, N_of_E(xs), 'r-', label=f"fit deg={poly_deg}")
-    #     plt.xlabel("E")
-    #     plt.ylabel("N(E)")
-    #     plt.legend()
-    #     plt.title("Integrated Density of States")
-    #     plt.subplot(2, 2, 2)
-    #     plt.plot(xs, rho(xs), 'r-', label="rho(E)")
-    #     plt.xlabel("E")
-    #     plt.ylabel("rho(E)")
-    #     plt.legend()
-    #     plt.title("Density of States")
-    #     plt.subplot(2, 2, 3)
-    #     plt.plot(e_bulk[:-1], s_unf, 'g.')
-    #     plt.xlabel("E")
-    #     plt.ylabel("Unfolded spacing s")
-    #     plt.title("Unfolded Level Spacings")
+    if False:
+        import matplotlib.pyplot as plt
+        xs = np.linspace(-3, 3, 400)
+        plt.figure(figsize=(12, 8))
+        plt.subplot(2, 2, 1)
+        plt.plot(e, np.arange(1, len(e)+1), 'b.', label="staircase")
+        plt.plot(xs, N_of_E(xs), 'r-', label=f"fit deg={poly_deg}")
+        plt.xlabel("E")
+        plt.ylabel("N(E)")
+        plt.legend()
+        plt.title("Integrated Density of States")
+        plt.subplot(2, 2, 2)
+        plt.plot(xs, rho(xs), 'r-', label="rho(E)")
+        plt.xlabel("E")
+        plt.ylabel("rho(E)")
+        plt.legend()
+        plt.title("Density of States")
+        plt.subplot(2, 2, 3)
+        plt.plot(e_bulk[:-1], s_unf, 'g.')
+        plt.xlabel("E")
+        plt.ylabel("Unfolded spacing s")
+        plt.title("Unfolded Level Spacings")
         
-    #     plt.subplot(2, 2, 4)
-    #     plt.hist(s_unf, bins=30, density=True, alpha=0.6)
-    #     plt.xlabel("Unfolded spacing s")
-    #     plt.ylabel("P(s)")
-    #     plt.title("Histogram of Unfolded Spacings")
-    #     plt.tight_layout()
+        plt.subplot(2, 2, 4)
+        plt.hist(s_unf, bins=30, density=True, alpha=0.6)
+        plt.xlabel("Unfolded spacing s")
+        plt.ylabel("P(s)")
+        plt.title("Histogram of Unfolded Spacings")
+        plt.tight_layout()
 
 
-    #     # plot also folded spacings and histogram 
-    #     plt.figure(figsize=(6,4))
-    #     plt.subplot(1, 2, 1)
-    #     plt.hist(delta_e, bins=30, density=True, alpha=0.6)
-    #     plt.xlabel("Folded spacing")
-    #     plt.ylabel("P(ΔE)")
-    #     plt.title("Histogram of Folded Spacings")
-    #     plt.subplot(1, 2, 2)
+        # plot also folded spacings and histogram 
+        plt.figure(figsize=(6,4))
+        plt.subplot(1, 2, 1)
+        plt.hist(delta_e, bins=30, density=True, alpha=0.6)
+        plt.xlabel("Folded spacing")
+        plt.ylabel("P(ΔE)")
+        plt.title("Histogram of Folded Spacings")
+        plt.subplot(1, 2, 2)
         
-    #     plt.plot(e_bulk[:-1], delta_e, 'k.', alpha=0.3, label="folded spacing")
-    #     plt.legend()
-    #     plt.xlabel("E")
-    #     plt.ylabel("Folded spacing")
-    #     plt.title("Folded Level Spacings")
-    #     plt.tight_layout()
+        plt.plot(e_bulk[:-1], delta_e, 'k.', alpha=0.3, label="folded spacing")
+        plt.legend()
+        plt.xlabel("E")
+        plt.ylabel("Folded spacing")
+        plt.title("Folded Level Spacings")
+        plt.tight_layout()
         
 
-    #     plt.show()
+        plt.show()
         
         
     # exit()
@@ -246,6 +258,19 @@ def ensemble_for_N_mod8(N):
         return "GUE", 2
 
 
+
+def remove_kramers_pairs(eigs, tol=1e-10):
+    e = np.sort(np.real_if_close(eigs))
+    keep = []
+    i = 0
+    while i < len(e):
+        keep.append(e[i])
+        if i+1 < len(e) and abs(e[i+1] - e[i]) < tol:
+            i += 2
+        else:
+            i += 1
+    return np.array(keep)    
+
 def main():
 
     # CLI args
@@ -262,7 +287,7 @@ def main():
     rng = np.random.default_rng(40)
 
     gamma = generate_gamma(N)
-    P = fermion_parity_operator(gamma)
+    P = fermion_parity_operator(gamma)      
     ens_name, beta = ensemble_for_N_mod8(N)
 
     s_even_all = []
@@ -282,9 +307,20 @@ def main():
         # print(f"e_even = {e_even}")
         # print(f"e_odd  = {e_odd}")
 
-        s_even = unfold_eigs(e_even, clip=1)
-        s_odd  = unfold_eigs(e_odd,  clip=1)
+        
+        if N % 8 == 4:
+            e_even = remove_kramers_pairs(e_even)
+            e_odd  = remove_kramers_pairs(e_odd)
+        
 
+        # s_even = unfold_eigs(e_even, clip=1)
+        # s_odd  = unfold_eigs(e_odd,  clip=1)
+        s_even = local_unfold(e_even, w=2)
+        s_odd  = local_unfold(e_odd,  w=2)
+        # print(f"s_even = {s_even}")
+        # print(f"s_odd  = {s_odd}")
+        
+        
         if s_even.size > 0:
             s_even_all.extend(s_even)
         if s_odd.size > 0:
